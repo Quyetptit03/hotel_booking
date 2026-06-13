@@ -1,0 +1,150 @@
+# =============================================================================
+# application-prod.yml — PRODUCTION.
+#
+# Hard rules:
+#   1. NO defaults for any secret or DB URL. The app refuses to start if
+#      a required env var is missing.
+#   2. ddl-auto = validate. Schema is owned by Flyway, period.
+#   3. Flyway is enabled and required.
+#   4. Logging is minimal (WARN/ERROR root, INFO only on our own packages).
+#   5. Actuator exposes only health, info, metrics, prometheus.
+#      NEVER env, beans, heapdump, configprops in prod.
+#   6. Springdoc (Swagger UI) is OFF in prod. APIs are documented internally.
+#   7. CORS is fully driven by env.
+#
+# Required env vars at runtime:
+#   DB_URL, DB_USER, DB_PASSWORD, DB_POOL_MAX_SIZE (optional),
+#   MAIL_HOST, MAIL_PORT, MAIL_USER, MAIL_PASSWORD,
+#   JWT_SECRET, APP_BASE_URL, APP_CORS_ORIGINS, APP_MAIL_FROM
+# =============================================================================
+
+spring:
+  datasource:
+    url:      ${DB_URL}        # e.g. jdbc:postgresql://prod-db.internal:5432/hotel_booking
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size:   ${DB_POOL_MAX_SIZE:30}
+      minimum-idle:       ${DB_POOL_MIN_IDLE:10}
+      connection-timeout:  30000
+      idle-timeout:        600000
+      max-lifetime:        1800000
+      keepalive-time:      30000
+      validation-timeout:  5000
+      pool-name: hotel-prod-hikari
+      auto-commit: true
+      # Detect leaked connections. In prod a 30 s threshold is fine; real
+      # code paths complete in ms.
+      leak-detection-threshold: 30000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: false
+        jdbc:
+          time_zone: Asia/Ho_Chi_Minh
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+    out-of-order: false
+    # `clean-disabled: true` prevents `flywayClean` from running by accident.
+    clean-disabled: true
+  mail:
+    host:     ${MAIL_HOST}
+    port:     ${MAIL_PORT:587}
+    username: ${MAIL_USER}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+app:
+  cors:
+    allowed-origins:
+      - ${APP_CORS_ORIGINS}    # comma-separated, single allowed origin recommended
+  mail:
+    verification-base-url: ${APP_BASE_URL}
+    from: ${APP_MAIL_FROM}
+  jwt:
+    secret: ${JWT_SECRET}      # NO default — must be a 256-bit base64 secret.
+
+# Logging: WARN root. INFO only on com.hotel (our own code).
+# Spring internals stay at WARN. SQL is WARN. SECURITY WARN.
+logging:
+  level:
+    root: WARN
+    com.hotel: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
+    org.hibernate.stat: ERROR
+    org.springframework.web: WARN
+  pattern:
+    # JSON-friendly single-line pattern. In a container, JSON layout is
+    # usually added via logback-spring.xml; this pattern keeps it readable
+    # even without a structured appender.
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] [%X{traceId:-}] %logger{36} - %msg%n"
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 14
+
+# Management: only what is strictly required for ops.
+management:
+  endpoints:
+    web:
+      exposure:
+        # Explicit allowlist. NEVER include: env, beans, configprops,
+        # heapdump, threaddump, mappings, scheduledtasks in prod.
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      # `never` so unauthenticated probes don't leak DB / disk details.
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        jdbc.connections.active: true
+    tags:
+      application: ${spring.application.name}
+
+# Springdoc: OFF in prod. Internal API documentation lives in the repo.
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
+
+# Server: tighten in prod. Max HTTP header size 8KB, no detailed error info.
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+  tomcat:
+    max-http-header-size: 8KB
+    connection-timeout: 20000

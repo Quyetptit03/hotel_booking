@@ -1,0 +1,50 @@
+# ============================================================================
+#  .gitattributes  —  enforce consistent text normalisation in the repo.
+# ============================================================================
+
+# Auto-detect text files and normalise line endings to LF in the index.
+*         text=auto eol=lf
+
+# Shell scripts: must be LF.
+*.sh       text eol=lf
+*.bash     text eol=lf
+
+# Python: LF.
+*.py       text eol=lf
+
+# Windows-only: CRLF, please.
+*.bat      text eol=crlf
+*.cmd      text eol=crlf
+*.ps1      text eol=crlf
+
+# YAML / TOML: LF, please.
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.toml     text eol=lf
+
+# Source code: LF.
+*.java     text eol=lf
+*.kt       text eol=lf
+*.js       text eol=lf
+*.ts       text eol=lf
+*.tsx      text eol=lf
+*.jsx      text eol=lf
+*.json     text eol=lf
+
+# Markdown: keep CRLF if the file already has it, but normalise new contributors.
+*.md       text eol=lf
+
+# Markdown: render the README in GitHub's preview.
+README.md  linguist-detectable
+
+# Binary files: do not touch.
+*.jar      binary
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.gif      binary
+*.ico      binary
+*.pdf      binary
+*.zip      binary
+*.gz       binary
+*.tar      binary

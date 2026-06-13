@@ -1,0 +1,94 @@
+# =============================================================================
+# application-local.yml — DEVELOPER MACHINE.
+#
+# Goals:
+#   - Zero external dependencies (H2 in-memory, mail disabled).
+#   - Loud, helpful logs.
+#   - Hibernate generates the schema so a new developer can clone & run.
+#   - Mail is auto-configured OFF so the JVM doesn't try SMTP on every boot.
+#   - Actuator exposes everything; security is permissive in this profile.
+#
+# Trigger: `mvnw.cmd spring-boot:run`  (no -D needed; this is the default)
+# =============================================================================
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:hotel_booking_local;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+    hikari:
+      # Tiny pool is plenty for one developer + in-memory H2.
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 30000
+      pool-name: hotel-local-hikari
+  jpa:
+    hibernate:
+      # Local convenience: let Hibernate materialize the schema. This is
+      # NEVER acceptable in shared environments.
+      ddl-auto: create-drop
+    open-in-view: false            # Same rule everywhere — explicit here.
+    show-sql: true                 # Helpful while developing.
+    properties:
+      hibernate:
+        # H2 auto-detects this; explicit dialect removed to silence HHH90000025.
+        format_sql: true
+        jdbc:
+          time_zone: Asia/Ho_Chi_Minh
+        # Batch prep: keep ON locally so dev behaviour matches prod.
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: false                 # Migrations are PL/pgSQL; H2 can't run them.
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration
+
+# Local: open mail config but with no-op credentials so any code path that
+# accidentally tries to send an email does not throw at construction time.
+# A real sending attempt will fail loudly in the logs — that's the point.
+app:
+  cors:
+    allowed-origins:
+      - http://localhost:3000
+      - http://127.0.0.1:3000
+  mail:
+    verification-base-url: http://localhost:3000
+  jwt:
+    # Default local secret ONLY. Production MUST override via JWT_SECRET env.
+    secret: ${JWT_SECRET:Y2hhbmdlLW1lLXRoaXMtaXMtYS1kZWZhdWx0LWRldi1qd3Qtc2VjcmV0LWtleS0yNTYtYml0cw==}
+
+# Logging: loud. Show SQL, show Spring internals. We want to see what's wrong.
+logging:
+  level:
+    root: INFO
+    com.hotel: DEBUG
+    org.springframework.web: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId:-},%X{requestId:-}] %logger{36} - %msg%n"
+
+# Management: full visibility locally. /actuator/env, /actuator/beans, etc.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+
+# Springdoc: full UI by default locally.
+springdoc:
+  swagger-ui:
+    enabled: true
+  api-docs:
+    enabled: true

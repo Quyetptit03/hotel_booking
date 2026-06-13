@@ -1,0 +1,38 @@
+# application-test.yml — used by JUnit tests (profile = "test").
+# H2 with create-drop keeps the suite hermetic. Aligns with local's
+# `open-in-view: false` and `order_inserts/updates` settings so behaviour
+# matches what developers see locally.
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:hotel_booking_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      pool-name: hotel-test-hikari
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: Asia/Ho_Chi_Minh
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration
+
+logging:
+  level:
+    root: WARN
+    com.hotel: INFO
+    org.springframework.security: WARN

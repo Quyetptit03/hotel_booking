@@ -1,0 +1,116 @@
+# =============================================================================
+# docker-compose.yml — local development stack.
+#
+# Brings up PostgreSQL + pgAdmin so engineers can:
+#   1. Run the backend via `mvnw.cmd spring-boot:run` (no container needed) and
+#      point it at this Postgres using SPRING_PROFILES_ACTIVE=dev.
+#   2. OR run the full stack in containers (including the backend image).
+#
+# Usage:
+#   docker compose --env-file .env up -d            # start everything
+#   docker compose down                              # stop, keep volumes
+#   docker compose down -v                           # stop, drop volumes
+#   docker compose logs -f postgres                  # tail logs
+#   docker compose exec postgres psql -U hotel_user hotel_booking
+#
+# NOTE: the `backend` service builds the JAR from the local source. If you
+#       don't have Docker for Windows with WSL2, comment it out and run the
+#       backend directly on the host (`mvnw.cmd spring-boot:run`).
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hotel-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     ${DB_USER:-hotel_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hotel_pass}
+      POSTGRES_DB:       ${DB_NAME:-hotel_booking}
+      # Belt-and-braces: enforce UTF-8 so HHH000040 / collation bugs are
+      # never the problem in dev.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --locale=C"
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Init scripts run once on first start; we keep this empty by default
+      # because Flyway owns schema creation. If you want raw schema-only
+      # init (extensions, roles), drop SQL into ./docker/postgres/init.d
+      # and uncomment the line below.
+      # - ./docker/postgres/init.d:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-hotel_user} -d ${DB_NAME:-hotel_booking}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - hotel-net
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: hotel-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@hotel-booking.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+      PGADMIN_LISTEN_PORT: 80
+    ports:
+      - "${PGADMIN_HOST_PORT:-5050}:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - hotel-net
+
+  # Optional: run the Spring Boot backend in a container as well.
+  # Build with:  docker compose build backend
+  # Run with:    docker compose --profile app up -d
+  backend:
+    profiles: ["app"]
+    image: eclipse-temurin:21-jdk-jammy
+    container_name: hotel-backend
+    working_dir: /app
+    volumes:
+      - ./:/app
+    command: >
+      bash -c "./mvnw -q -DskipTests spring-boot:run
+        -Dspring-boot.run.profiles=$${SPRING_PROFILES_ACTIVE:-dev}"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_URL:      jdbc:postgresql://postgres:5432/${DB_NAME:-hotel_booking}
+      DB_USER:     ${DB_USER:-hotel_user}
+      DB_PASSWORD: ${DB_PASSWORD:-hotel_pass}
+      MAIL_HOST:   ${MAIL_HOST:-mailhog}
+      MAIL_PORT:   ${MAIL_PORT:-1025}
+      JWT_SECRET:  ${JWT_SECRET:-Y2hhbmdlLW1lLXRoaXMtaXMtYS1kZWZhdWx0LWRldi1qd3Qtc2VjcmV0LWtleS0yNTYtYml0cw==}
+      APP_BASE_URL:     ${APP_BASE_URL:-http://localhost:3000}
+      APP_CORS_ORIGINS: ${APP_CORS_ORIGINS:-http://localhost:3000}
+    ports:
+      - "${BACKEND_HOST_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - hotel-net
+
+  # Optional: catch outgoing mail in dev so you don't spam real addresses.
+  mailhog:
+    profiles: ["app"]
+    image: mailhog/mailhog:latest
+    container_name: hotel-mailhog
+    ports:
+      - "${MAILHOG_SMTP_PORT:-1025}:1025"
+      - "${MAILHOG_UI_PORT:-8025}:8025"
+    networks:
+      - hotel-net
+
+volumes:
+  postgres_data:
+    name: hotel_postgres_data
+
+networks:
+  hotel-net:
+    name: hotel-net
+    driver: bridge

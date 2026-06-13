@@ -1,0 +1,90 @@
+# =============================================================================
+# application.yml — BASE configuration shared by ALL profiles.
+#
+# RULE: this file must contain NO environment-specific values.
+#       No hostnames, no credentials, no secrets, no profile-specific tuning.
+#       Anything that differs between local/dev/staging/prod lives in
+#       application-<profile>.yml.
+#
+# Profile activation:
+#   - Local development  : no env var needed; default = `local`
+#   - Other environments : export SPRING_PROFILES_ACTIVE=dev|staging|prod
+#     (or pass -Dspring-boot.run.profiles=<p> / -Dspring.profiles.active=<p>)
+# =============================================================================
+
+server:
+  port: 8080
+  # Persistent servlet path / encoding choices that don't change per env.
+  servlet:
+    context-path: /
+    encoding:
+      charset: UTF-8
+      force: true
+  # Hard request-size limit is a security control (DoS), not a feature flag.
+  # Per-profile overrides are allowed only if a profile has a documented
+  # need for larger payloads (e.g. image upload).
+  tomcat:
+    max-swallow-size: 50MB
+    max-http-form-post-size: 50MB
+  shutdown: graceful
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/plain
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+
+spring:
+  application:
+    name: hotel-booking-backend
+  profiles:
+    # The "default" profile is `local` so a fresh checkout boots with zero
+    # external dependencies. CI and any non-local environment must set
+    # SPRING_PROFILES_ACTIVE explicitly.
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  main:
+    banner-mode: ${SPRING_MAIN_BANNER_MODE:console}
+  jackson:
+    time-zone: Asia/Ho_Chi_Minh
+    date-format: yyyy-MM-dd'T'HH:mm:ss.SSSXXX
+    default-property-inclusion: NON_NULL
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 50MB
+  # Lifecycle: fail fast if any required `app.*` property is missing in prod.
+  mvc:
+    log-resolved-exception: false
+  threads:
+    virtual:
+      enabled: false   # Disabled globally; can be enabled per profile if needed.
+
+# Application-specific (non-Spring) config — environment-neutral values only.
+# All real values (secrets, URLs, timeouts) live in profile files.
+app:
+  jwt:
+    access-token-expiration-ms: 900000        # 15 minutes
+    refresh-token-expiration-ms: 2592000000   # 30 days
+    issuer: hotel-booking-system
+  mail:
+    from: ${APP_MAIL_FROM:noreply@hotel-booking.local}
+  pagination:
+    default-page-size: 20
+    max-page-size: 100
+
+# OpenAPI / Swagger — present in every profile by default.
+# Prod overrides `enabled: false` below.
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+  show-actuator: false

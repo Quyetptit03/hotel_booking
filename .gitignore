@@ -1,0 +1,111 @@
+# ============================================================================
+#  .gitignore  —  repository root  (e:\do_an_hotel)
+#
+#  RULES
+#  1. application-*.yml are TEMPLATES, not secrets. They contain placeholders
+#     like ${DB_PASSWORD}. They MUST stay in git, otherwise a fresh clone
+#     cannot boot the backend under dev / staging / prod.
+#  2. Real secrets live in .env (or in CI / Vault / SOPS). .env is excluded.
+#  3. Anything produced by a build, an IDE, or a runtime is excluded.
+#  4. Keep this file ordered: most general -> most specific.
+# ============================================================================
+
+# --- OS junk ---------------------------------------------------------------
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# --- IDE / editor ----------------------------------------------------------
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*~
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated
+.springBeans
+.sts4-cache
+nbproject/private/
+nbbuild/
+/dist/
+/nbdist/
+/nb-gradle/
+build/
+
+# Frontend / node / Angular / React tooling (whichever the project uses)
+node_modules/
+.next/
+.nuxt/
+dist/
+.parcel-cache/
+.cache/
+coverage/
+*.tsbuildinfo
+
+# --- Maven / Gradle / Java build output ------------------------------------
+target/
+build/
+**/target/
+**/build/
+!**/src/main/**/target/
+!**/src/test/**/target/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# Spring Boot restart / devtools
+.spring-boot-devtools.properties
+restart/
+
+# --- Logs ------------------------------------------------------------------
+*.log
+logs/
+**/logs/
+
+# --- Secrets (per-environment overrides) -----------------------------------
+# Real values for ${DB_PASSWORD}, ${JWT_SECRET}, etc. live here.
+.env
+.env.*
+!.env.example
+
+# --- Local-only DB / data dumps --------------------------------------------
+*.sql.gz
+*.dump
+*.bak
+*.db
+*.sqlite
+*.sqlite3
+data/
+pgdata/
+postgres_data/
+docker/postgres/data/
+
+# --- OS-specific cred caches (extra paranoia) ------------------------------
+.m2/
+.gradle/
+keyring/
+
+# --- Helm / k8s / terraform artefacts that often hold secrets --------------
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform/
+charts/*/charts/
+kubeconfig
+.kube/
+
+# --- Coverage / test artefacts ---------------------------------------------
+jacoco.exec
+*.cover
+htmlreport/
+test-output/
+test-results/
+*.lcov

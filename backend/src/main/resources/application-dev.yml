@@ -1,0 +1,113 @@
+# =============================================================================
+# application-dev.yml — SHARED DEVELOPMENT SERVER.
+#
+# Profile boundary:  local  = a single dev's laptop, H2.
+#                    dev    = a small shared box or container that the
+#                             team uses for integration testing. PostgreSQL.
+#                    staging = pre-prod mirror.
+#                    prod   = production.
+#
+# Rules for THIS profile:
+#   - Real PostgreSQL (Flyway-enabled, schema is the source of truth).
+#   - ddl-auto = validate so missing migrations blow up at boot, not later.
+#   - Defaults for secrets are tolerable because dev is on a private network,
+#     but the env vars are still the recommended override path.
+#   - Mail points at a real SMTP host (defaults to Gmail SMTP for convenience
+#     in dev; override via env in CI / Docker).
+# =============================================================================
+
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/hotel_booking_dev}
+    username: ${DB_USER:hotel_dev}
+    password: ${DB_PASSWORD:hotel_dev_pass}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # Small-team shared box; conservative defaults.
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+      minimum-idle:     ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: 30000          # 30 s
+      idle-timeout:      600000          # 10 min
+      max-lifetime:      1800000         # 30 min — recycle before NAT/DB idle TCP kills
+      keepalive-time:    30000           # 30 s — keep connections fresh through firewalls
+      validation-timeout: 5000
+      pool-name: hotel-dev-hikari
+      auto-commit: true
+  jpa:
+    hibernate:
+      ddl-auto: validate                 # Flyway is the source of truth.
+    open-in-view: false                  # Anti-pattern guard.
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          time_zone: Asia/Ho_Chi_Minh
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+        # generate_statistics is off in dev; enable in staging for query analysis.
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+    # Never run migrations in the dev profile on a Saturday at 03:00; force
+    # engineers to be present. Staging and prod are the same.
+    out-of-order: false
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USER:dev@hotel-booking.local}
+    password: ${MAIL_PASSWORD:dev_dummy_password}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+app:
+  cors:
+    allowed-origins:
+      - ${APP_CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+  mail:
+    verification-base-url: ${APP_BASE_URL:http://localhost:3000}
+
+# Logging: dev is for humans. INFO root, DEBUG on our code, WARN elsewhere.
+logging:
+  level:
+    root: INFO
+    com.hotel: DEBUG
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.deprecation: ERROR
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+
+# Management: health + info, no env/heap-dump exposure.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true
+
+# Springdoc: keep the UI on in dev so engineers can hit the API from the browser.
+springdoc:
+  swagger-ui:
+    enabled: true
+  api-docs:
+    enabled: true

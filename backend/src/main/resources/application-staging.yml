@@ -1,0 +1,122 @@
+# =============================================================================
+# application-staging.yml — PRE-PRODUCTION.
+#
+# Purpose: a full mirror of production used for QA, load testing, and final
+#          pre-release verification. The ONLY practical differences vs prod
+#          are (1) logging is slightly louder, (2) data is non-real.
+#
+# Rules:
+#   - Same datasource shape as prod, but pointing at the staging DB host.
+#   - ddl-auto = validate (NEVER update/create-drop in a shared env).
+#   - All secrets must come from env vars; defaults are intentionally absent
+#     to force operators to provide them.
+#   - Flyway is the only schema-mutation path.
+#   - Actuator: same as prod (no env, no beans).
+#   - Swagger: enabled for QA engineers, restricted by CORS in the security
+#     config; do NOT expose publicly.
+# =============================================================================
+
+spring:
+  datasource:
+    url:      ${DB_URL}        # e.g. jdbc:postgresql://staging-db.internal:5432/hotel_booking
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size:  ${DB_POOL_MAX_SIZE:30}
+      minimum-idle:      ${DB_POOL_MIN_IDLE:10}
+      connection-timeout: 30000
+      idle-timeout:      600000
+      max-lifetime:      1800000
+      keepalive-time:    30000
+      validation-timeout: 5000
+      pool-name: hotel-staging-hikari
+      # Leak-detection threshold: dev cycles are short, so 5 s catches
+      # connection leaks during QA without false positives.
+      leak-detection-threshold: 5000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: false
+        jdbc:
+          time_zone: Asia/Ho_Chi_Minh
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+        # Useful in staging when validating query plans and detecting
+        # N+1 regressions. Disable in prod.
+        generate_statistics: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+    out-of-order: false
+  mail:
+    host:     ${MAIL_HOST}
+    port:     ${MAIL_PORT:587}
+    username: ${MAIL_USER}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+app:
+  cors:
+    allowed-origins:
+      - ${APP_CORS_ORIGINS}        # e.g. https://staging.hotel-booking.com
+  mail:
+    verification-base-url: ${APP_BASE_URL}    # e.g. https://staging.hotel-booking.com
+  jwt:
+    secret: ${JWT_SECRET}          # NO default — must be set by operator.
+
+# Logging: INFO at root, DEBUG on our own code so QA can trace issues.
+# Spring internals stay at WARN to keep the signal high.
+logging:
+  level:
+    root: INFO
+    com.hotel: DEBUG
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
+    org.hibernate.stat: INFO       # Hibernate stats when generate_statistics is on.
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %X{traceId:-}] %logger{36} - %msg%n"
+
+# Management: identical to prod.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        jdbc.connections.active: true
+
+# Springdoc: enabled in staging for QA. In prod, override to false.
+springdoc:
+  swagger-ui:
+    enabled: true
+  api-docs:
+    enabled: true
